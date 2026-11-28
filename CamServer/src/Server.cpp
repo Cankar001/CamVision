@@ -131,6 +131,12 @@ void Server::Run()
 		m_MotionThread = std::thread(&Server::MotionLoop, std::ref(*this));
 	}
 
+	m_Socket->Open();
+	if (!m_Socket->Bind(m_Config.Port))
+	{
+		std::cerr << "Could not bind socket" << std::endl;
+	}
+
 	for (;;)
 	{
 		if (!m_Socket->Open())
@@ -177,6 +183,8 @@ void Server::Run()
 
 		Core::SleepMS(10);
 	}
+	
+	m_Socket->Close();
 
 	m_Running = false;
 
@@ -217,6 +225,7 @@ bool Server::Step()
 	int32 len = m_Socket->Recv(BUF, sizeof(BUF), &addr);
 	if (len < 0)
 	{
+		std::cerr << "Could not receive package from client" << std::endl;
 		return false;
 	}
 
@@ -234,6 +243,7 @@ bool Server::Step()
 
 	header_t *header = (header_t *)BUF;
 	bool message_success = false;
+	//std::cout << "Trying type " << header->Type << std::endl;
 	switch (header->Type)
 	{
 	case CLIENT_CONNECTION_START:

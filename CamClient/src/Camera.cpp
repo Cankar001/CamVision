@@ -240,9 +240,9 @@ Byte *Camera::GetCurrentFrame(uint32 *out_frame_size, uint32 *out_frame_width, u
 	*out_frame_width = frame.cols;
 	*out_frame_height = frame.rows;
 
-	Byte *frame_data = new Byte[*out_frame_size];
-	memcpy(frame_data, frame.data, *out_frame_size);
-	return frame_data;
+	//Byte *frame_data = new Byte[*out_frame_size];
+	//memcpy(frame_data, frame.data, *out_frame_size);
+	return frame.data;
 }
 
 void Camera::Release()
@@ -350,9 +350,14 @@ Byte *Camera::ShowLive(uint32 *out_frame_size, uint32 *out_frame_width, uint32 *
 
 	HandleKey(cv::waitKey(1));
 
-	Byte *frame_data = new Byte[*out_frame_size];
-	memcpy(frame_data, frame.data, *out_frame_size);
-	return frame_data;
+	//Byte *frame_data = new Byte[*out_frame_size];
+	//memcpy(frame_data, frame.data, *out_frame_size);
+	return frame.data;
+}
+
+void Camera::AcquireNextImage()
+{
+	m_ImageQueue.Dequeue();
 }
 
 cv::Mat Camera::Zoom(cv::Mat frame, std::pair<float, float> center)

@@ -217,6 +217,30 @@ struct ClientEntry
 		: Frames(frame_capacity)
 	{
 		Address = {};
+		FrameBufferSize = frameBufferSize;
+		FrameWidth = 0;
+		FrameHeight = 0;
+	}
+
+	ClientEntry(const ClientEntry &other)
+		: Frames(Core::RingBuffer<cv::Mat>(other.FrameBufferSize))
+	{
+		Address = other.Address;
+		FrameBufferSize = other.FrameBufferSize;
+		FrameWidth = other.FrameWidth;
+		FrameHeight = other.FrameHeight;
+		FrameTitle = other.FrameTitle;
+	}
+
+	ClientEntry &operator=(const ClientEntry &other)
+	{
+		Frames = other.Frames;
+		Address = other.Address;
+		FrameBufferSize = other.FrameBufferSize;
+		FrameWidth = other.FrameWidth;
+		FrameHeight = other.FrameHeight;
+		FrameTitle = other.FrameTitle;
+		return *this;
 	}
 
 	// The ring buffer owns raw memory, so entries must never be copied.
