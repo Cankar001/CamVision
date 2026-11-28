@@ -25,10 +25,6 @@ project "UpdateClient"
 		"%{IncludeDir.spdlog}",
     }
 	
-	postbuildcommands
-	{
-	}
-	
 	links
 	{
 		"Cam-Core",

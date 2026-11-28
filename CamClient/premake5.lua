@@ -140,32 +140,3 @@ project "CamClient"
 		{
 
 		}
-
-	
-
-	-- The files, which the update server ships to the cameras (see UpdateServer): the program together with the files it needs. All programs are built into
-	-- the same folder (bin/<Configuration>), so the update server must not ship that folder as it is, it would ship all programs.
-	filter { "system:windows", "configurations:Debug" }
-		postbuildcommands
-		{
-			("{MKDIR} %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/CamClient.exe %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/opencv_world4140d.dll %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/opencv_videoio_ffmpeg4140_64.dll %{cfg.targetdir}/CamClient-Package"),
-		}
-
-	filter { "system:windows", "configurations:Release" }
-		postbuildcommands
-		{
-			("{MKDIR} %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/CamClient.exe %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/opencv_world4140.dll %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/opencv_videoio_ffmpeg4140_64.dll %{cfg.targetdir}/CamClient-Package"),
-		}
-
-	filter "system:linux"
-		postbuildcommands
-		{
-			("{MKDIR} %{cfg.targetdir}/CamClient-Package"),
-			("{COPY} %{cfg.targetdir}/CamClient %{cfg.targetdir}/CamClient-Package"),
-		}
