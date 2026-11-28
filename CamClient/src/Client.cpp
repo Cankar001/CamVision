@@ -268,6 +268,12 @@ void Client::NetworkLoop()
 		bool message_success = false;
 		switch (header->Type)
 		{
+			case SERVER_HEARTBEAT_ACK:
+			{
+				message_success = len == sizeof(ServerHeartbeatAckMessage);
+				break;
+			}
+
 			case SERVER_CONNECTION_START:
 				message_success = OnConnectionAccepted(BUF, len);
 				break;
