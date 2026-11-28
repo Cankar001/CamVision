@@ -23,16 +23,16 @@ enum MessageType : uint16
 	DISPLAY_CONNECTION_START,
 	SERVER_DISPLAY_START,
 	SERVER_FRAME_CHUNK,
-	SERVER_HEARTBEAT_ACK,
-
+	
 	// The secure connection (see Net/SecureSocket.h). With device keys, all messages above travel inside SECURE_DATA, encrypted and authenticated.
 	AUTH_HELLO,			// device -> server: "I am the device with this key id", and a random number
 	AUTH_CHALLENGE,		// server -> device: its own random number, which makes the keys of this connection new
 	SECURE_DATA,		// both directions: one of the messages above, sealed
 	AUTH_RESET,			// server -> device: "I do not know this connection (anymore)", the device has to start with AUTH_HELLO again
-
+	
 	// Appended at the end, so the numbers of all messages above stay the same.
-	SERVER_WAKEUP		// server -> displays and camera clients: "switch the screen on", sent to all of them when the server sees movement in a camera
+	SERVER_WAKEUP,		// server -> displays and camera clients: "switch the screen on", sent to all of them when the server sees movement in a camera
+	SERVER_HEARTBEAT_ACK,
 };
 
 // The version of the protocol, every message carries it. It only changes, if the messages change in a way, which old programs do not understand.
