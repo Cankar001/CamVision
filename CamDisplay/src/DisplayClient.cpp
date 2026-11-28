@@ -112,7 +112,8 @@ int DisplayClient::Run()
 		try
 		{
 			// The display always covers the whole screen, without a border or a title bar.
-			cv::namedWindow(WINDOW_NAME, cv::WINDOW_NORMAL);
+			cv::namedWindow(WINDOW_NAME, cv::WINDOW_NORMAL | cv::WINDOW_FREERATIO | cv::WINDOW_GUI_NORMAL);
+			// cv::resizeWindow(WINDOW_NAME, 1280, 720);
 			cv::setWindowProperty(WINDOW_NAME, cv::WND_PROP_FULLSCREEN, cv::WINDOW_FULLSCREEN);
 			cv::setMouseCallback(WINDOW_NAME, &DisplayClient::OnMouse, this);
 		}
@@ -141,13 +142,15 @@ int DisplayClient::Run()
 			int height = (int)m_Config.WindowHeight;
 			if (!snapshot_mode)
 			{
+#if 0
 				// The picture has exactly the size of the screen (the fullscreen window), so nothing is stretched.
 				cv::Rect area = cv::getWindowImageRect(WINDOW_NAME);
 				if (area.width > 16 && area.height > 16)
 				{
-					width = area.width;
-					height = area.height;
+						width = area.width;
+						height = area.height;
 				}
+#endif
 			}
 
 			uint32 fresh_cameras = 0;
@@ -242,6 +245,7 @@ void DisplayClient::NetworkLoop()
 		if (m_Connected && now - last_receive_ms > SERVER_SILENCE_TIMEOUT_MS)
 		{
 			CAM_LOG_WARN("The server does not send anything anymore, connecting again...");
+			CAM_LOG_WARN("Timeout: now={}, last_receive_ms={}, delta={}, limit={}", now, last_receive_ms, now - last_receive_ms, SERVER_SILENCE_TIMEOUT_MS);
 			m_Connected = false;
 			announced_connecting = false;
 		}
@@ -299,62 +303,64 @@ void DisplayClient::NetworkLoop()
 			}
 
 			++received;
+			const int64 prev = last_receive_ms;
 			last_receive_ms = Core::QueryMS();
+			// CAM_LOG_INFO("Received: type={}, timestamp={}, delta={}", (int)header->Type, last_receive_ms, last_receive_ms - prev);
 
 			switch (header->Type)
 			{
-				case SERVER_HEARTBEAT_ACK:
+			case SERVER_HEARTBEAT_ACK:
+			{
+				break;
+			}
+
+			case SERVER_DISPLAY_START:
+			{
+				if (len == sizeof(ServerDisplayStartResponse) && ((ServerDisplayStartResponse *)BUF)->Accepted && !m_Connected)
 				{
-					break;
+					m_Connected = true;
+					last_heartbeat_ms = last_receive_ms;
+					CAM_LOG_INFO("Connected to the server.");
+				}
+				break;
+			}
+
+			case SERVER_WAKEUP:
+			{
+				// A camera sees movement somewhere. The screen is switched on by the thread, which shows the pictures.
+				if (len == sizeof(ServerWakeupMessage))
+				{
+					m_Screen.Wake();
+				}
+				break;
+			}
+
+			case SERVER_CLIENT_UNKNOWN:
+			{
+				// The server forgot this display (timeout or restart). Register again.
+				if (m_Connected)
+				{
+					CAM_LOG_INFO("The server does not know this display anymore, connecting again...");
+					m_Connected = false;
+					announced_connecting = true;
+					last_request_ms = 0;
+				}
+				break;
+			}
+
+			case SERVER_FRAME_CHUNK:
+			{
+				// The server only sends frames to registered displays. If the response got lost, the frames prove it.
+				if (!m_Connected)
+				{
+					m_Connected = true;
+					last_heartbeat_ms = last_receive_ms;
+					CAM_LOG_INFO("Connected to the server.");
 				}
 
-				case SERVER_DISPLAY_START:
-				{
-					if (len == sizeof(ServerDisplayStartResponse) && ((ServerDisplayStartResponse *)BUF)->Accepted && !m_Connected)
-					{
-						m_Connected = true;
-						last_heartbeat_ms = last_receive_ms;
-						CAM_LOG_INFO("Connected to the server.");
-					}
-					break;
-				}
-
-				case SERVER_WAKEUP:
-				{
-					// A camera sees movement somewhere. The screen is switched on by the thread, which shows the pictures.
-					if (len == sizeof(ServerWakeupMessage))
-					{
-						m_Screen.Wake();
-					}
-					break;
-				}
-
-				case SERVER_CLIENT_UNKNOWN:
-				{
-					// The server forgot this display (timeout or restart). Register again.
-					if (m_Connected)
-					{
-						CAM_LOG_INFO("The server does not know this display anymore, connecting again...");
-						m_Connected = false;
-						announced_connecting = true;
-						last_request_ms = 0;
-					}
-					break;
-				}
-
-				case SERVER_FRAME_CHUNK:
-				{
-					// The server only sends frames to registered displays. If the response got lost, the frames prove it.
-					if (!m_Connected)
-					{
-						m_Connected = true;
-						last_heartbeat_ms = last_receive_ms;
-						CAM_LOG_INFO("Connected to the server.");
-					}
-
-					OnFrameChunk(BUF, len);
-					break;
-				}
+				OnFrameChunk(BUF, len);
+				break;
+			}
 			}
 		}
 
@@ -446,8 +452,7 @@ void DisplayClient::OnFrameChunk(Byte *message, int32 length)
 
 	if (assembly.ReceivedChunks == assembly.ChunkCount)
 	{
-		// The frame is complete. It is decoded by the thread, which shows the pictures, and only if it is not replaced by a newer one before.
-		feed.Latest = assembly.Data;
+		// The frame is complete. It is decoded by the thread, which shows the pictures, and only if it is not replaced by a newer one before.                feed.Latest = assembly.Data;
 		++feed.LatestNumber;
 		feed.LastFrameMS = Core::QueryMS();
 
@@ -510,7 +515,7 @@ cv::Mat DisplayClient::Compose(int width, int height, uint32 *fresh_cameras)
 
 			if (it->second.LastFrameMS != 0)
 			{
-				pending.push_back({ it->first, it->second.Name, it->second.Latest, it->second.LatestNumber, it->second.LastFrameMS });
+				pending.push_back({it->first, it->second.Name, it->second.Latest, it->second.LatestNumber, it->second.LastFrameMS});
 			}
 
 			++it;
@@ -558,7 +563,8 @@ cv::Mat DisplayClient::Compose(int width, int height, uint32 *fresh_cameras)
 		}
 	}
 
-	std::sort(cameras.begin(), cameras.end(), [](const DecodedCamera *a, const DecodedCamera *b) { return a->Name < b->Name; });
+	std::sort(cameras.begin(), cameras.end(), [](const DecodedCamera *a, const DecodedCamera *b)
+			  { return a->Name < b->Name; });
 
 	if (cameras.empty())
 	{
@@ -581,6 +587,7 @@ cv::Mat DisplayClient::Compose(int width, int height, uint32 *fresh_cameras)
 
 		const DecodedCamera &camera = *cameras[i];
 
+#if 0
 		// The picture is scaled as large as possible, without changing its proportions (there are black bars, where it does not fit).
 		double scale = std::min((double)tile.width / camera.Image.cols, (double)tile.height / camera.Image.rows);
 		cv::Size size(std::max(1, (int)std::lround(camera.Image.cols * scale)), std::max(1, (int)std::lround(camera.Image.rows * scale)));
@@ -588,11 +595,35 @@ cv::Mat DisplayClient::Compose(int width, int height, uint32 *fresh_cameras)
 		target &= cv::Rect(0, 0, width, height);
 		if (target.area() <= 0)
 		{
-			continue;
+				continue;
 		}
 
 		cv::Mat part = canvas(target);
 		cv::resize(camera.Image, part, target.size(), 0, 0, cv::INTER_LINEAR);
+#else
+		const cv::Mat &source = camera.Image;
+		double source_aspect = (double)source.cols / source.rows;
+		double target_aspect = (double)tile.width / tile.height;
+
+		cv::Rect crop(0, 0, source.cols, source.rows);
+		if (source_aspect > target_aspect)
+		{
+			// Crop horizontally
+			crop.width = std::max(1, (int)(source.rows * target_aspect));
+			crop.x = (source.cols - crop.width) / 2;
+		}
+		else if (source_aspect < target_aspect)
+		{
+			// Crop vertically
+			crop.height = std::max(1, (int)(source.cols / target_aspect));
+			crop.y = (source.rows - crop.height) / 2;
+		}
+
+		cv::Rect target = tile;
+		cv::Mat part = canvas(target);
+
+		cv::resize(source(crop), part, target.size(), 0, 0, cv::INTER_LINEAR);
+#endif
 
 		bool stale = now - camera.LastFrameMS > NO_SIGNAL_AFTER_MS;
 		if (stale)
