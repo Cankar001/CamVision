@@ -236,25 +236,25 @@ bool Server::Step()
 	bool message_success = false;
 	switch (header->Type)
 	{
-		case CLIENT_CONNECTION_START:
-			message_success = OnClientConnected(addr, BUF, len);
-			break;
+	case CLIENT_CONNECTION_START:
+		message_success = OnClientConnected(addr, BUF, len);
+		break;
 
-		case CLIENT_CONNECTION_CLOSE:
-			message_success = OnClientDisconnected(addr, BUF, len);
-			break;
+	case CLIENT_CONNECTION_CLOSE:
+		message_success = OnClientDisconnected(addr, BUF, len);
+		break;
 
-		case CLIENT_FRAME:
-			message_success = OnClientFrameChunk(addr, BUF, len);
-			break;
+	case CLIENT_FRAME:
+		message_success = OnClientFrameChunk(addr, BUF, len);
+		break;
 
-		case CLIENT_HEARTBEAT:
-			message_success = OnClientHeartbeat(addr, BUF, len);
-			break;
+	case CLIENT_HEARTBEAT:
+		message_success = OnClientHeartbeat(addr, BUF, len);
+		break;
 
-		case DISPLAY_CONNECTION_START:
-			message_success = OnDisplayConnected(addr, BUF, len);
-			break;
+	case DISPLAY_CONNECTION_START:
+		message_success = OnDisplayConnected(addr, BUF, len);
+		break;
 	}
 
 	if (!message_success)
@@ -401,7 +401,8 @@ bool Server::OnClientDisconnected(Core::addr_t &clientAddr, Byte *message, int32
 	bool client_removed = false;
 	{
 		std::lock_guard<std::mutex> lock(m_ClientsMutex);
-		auto it = std::find_if(m_Clients.begin(), m_Clients.end(), [&](const auto &c) { return c->Address.Value == clientAddr.Value; });
+		auto it = std::find_if(m_Clients.begin(), m_Clients.end(), [&](const auto &c)
+							   { return c->Address.Value == clientAddr.Value; });
 		if (it != m_Clients.end())
 		{
 			// Client was found, remove the entry (this releases all of its frames)
@@ -410,7 +411,8 @@ bool Server::OnClientDisconnected(Core::addr_t &clientAddr, Byte *message, int32
 		}
 
 		// A display disconnects with the same message.
-		auto display = std::find_if(m_Displays.begin(), m_Displays.end(), [&](const auto &d) { return d->Address.Value == clientAddr.Value; });
+		auto display = std::find_if(m_Displays.begin(), m_Displays.end(), [&](const auto &d)
+									{ return d->Address.Value == clientAddr.Value; });
 		if (display != m_Displays.end())
 		{
 			CAM_LOG_INFO("Display {0} ({1}) disconnected.", clientAddr.Value, (*display)->Name);
@@ -432,29 +434,57 @@ bool Server::OnClientDisconnected(Core::addr_t &clientAddr, Byte *message, int32
 bool Server::OnClientHeartbeat(Core::addr_t &clientAddr, Byte *message, int32 addrLen)
 {
 	header_t *header = (header_t *)message;
-	if (header->Version != m_Version || addrLen != sizeof(ClientHeartbeatMessage))
+
+	if (header->Version != m_Version ||
+		addrLen != sizeof(ClientHeartbeatMessage))
 	{
 		return false;
 	}
 
-	std::lock_guard<std::mutex> lock(m_ClientsMutex);
-	ClientEntry *client = FindClient(clientAddr);
-	if (client)
-	{
-		client->LastSeen = std::chrono::steady_clock::now();
-		return true;
-	}
+	bool known = false;
 
-	for (auto &display : m_Displays)
 	{
-		if (display->Address.Value == clientAddr.Value)
+		std::lock_guard<std::mutex> lock(m_ClientsMutex);
+
+		const auto now = std::chrono::steady_clock::now();
+
+		ClientEntry *client = FindClient(clientAddr);
+
+		if (client)
 		{
-			display->LastSeen = std::chrono::steady_clock::now();
-			return true;
+			client->LastSeen = now;
+			known = true;
+		}
+		else
+		{
+			for (auto &display : m_Displays)
+			{
+				if (display->Address.Value == clientAddr.Value)
+				{
+					display->LastSeen = now;
+					known = true;
+					break;
+				}
+			}
 		}
 	}
 
-	SendClientUnknown(clientAddr);
+	if (!known)
+	{
+		SendClientUnknown(clientAddr);
+		return true;
+	}
+
+	ServerHeartbeatAckMessage response = {};
+	response.Header.Type = SERVER_HEARTBEAT_ACK;
+	response.Header.Version = m_Version;
+
+	if (m_Socket->Send(&response, sizeof(response), clientAddr) != (int32)sizeof(response))
+	{
+		CAM_LOG_WARN("Could not send heartbeat ACK to {}.",
+					 clientAddr.Value);
+	}
+
 	return true;
 }
 
@@ -519,7 +549,8 @@ void Server::MotionLoop()
 			// Forget the cameras, which are gone.
 			for (auto it = cameras.begin(); it != cameras.end();)
 			{
-				bool exists = std::any_of(m_Clients.begin(), m_Clients.end(), [&](const auto &c) { return c->Address.Value == it->first; });
+				bool exists = std::any_of(m_Clients.begin(), m_Clients.end(), [&](const auto &c)
+										  { return c->Address.Value == it->first; });
 				it = exists ? std::next(it) : cameras.erase(it);
 			}
 
@@ -532,7 +563,7 @@ void Server::MotionLoop()
 				{
 					state.LastNumber = client->LatestFrameNumber;
 					state.LastAnalysisMS = now;
-					jobs.push_back({ address, client->FrameTitle, client->LatestFrame });
+					jobs.push_back({address, client->FrameTitle, client->LatestFrame});
 				}
 			}
 		}
@@ -588,7 +619,8 @@ void Server::MotionLoop()
 
 static bool EqualsIgnoreCase(const std::string &a, const std::string &b)
 {
-	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y)
+											  { return std::tolower(x) == std::tolower(y); });
 }
 
 bool Server::OnDisplayConnected(Core::addr_t &displayAddr, Byte *message, int32 addrLen)
@@ -752,6 +784,14 @@ void Server::ForwardLoop()
 					// The display sees one camera, or all of them.
 					if (!display->CameraFilter.empty() && !EqualsIgnoreCase(display->CameraFilter, client->FrameTitle))
 					{
+						CAM_LOG_DEBUG(
+							"Camera filter mismatch: filter=[{}] (len={}), "
+							"camera=[{}] (len={})",
+							display->CameraFilter,
+							display->CameraFilter.size(),
+							client->FrameTitle,
+							client->FrameTitle.size()
+						);
 						continue;
 					}
 
@@ -808,7 +848,7 @@ void Server::ForwardLoop()
 						{
 							DrawFaces(image, job.Faces, job.Recognition);
 							auto encoded = std::make_shared<std::vector<uchar>>();
-							if (cv::imencode(".jpg", image, *encoded, { cv::IMWRITE_JPEG_QUALITY, 80 }))
+							if (cv::imencode(".jpg", image, *encoded, {cv::IMWRITE_JPEG_QUALITY, 80}))
 							{
 								with_faces = encoded;
 							}
@@ -1085,7 +1125,7 @@ void Server::FramePreview()
 					if (client->LatestFrame && client->LatestFrameNumber != shown)
 					{
 						shown = client->LatestFrameNumber;
-						previews.push_back({ client->FrameTitle, client->LatestFrame, client->Faces });
+						previews.push_back({client->FrameTitle, client->LatestFrame, client->Faces});
 					}
 				}
 			}
@@ -1159,11 +1199,11 @@ void Server::FramePreview()
 			{
 				// Saves the last minutes of all cameras (in the background, the preview must not stop).
 				std::thread([this]()
-				{
+							{
 					uint32 files = 0;
 					std::string report = SaveLastMinutes(m_Config.RecordDefaultMinutes, "", "last" + std::to_string(m_Config.RecordDefaultMinutes) + "min", &files);
-					CAM_LOG_INFO("Saved the last {0} minutes (key R): {1}", m_Config.RecordDefaultMinutes, report);
-				}).detach();
+					CAM_LOG_INFO("Saved the last {0} minutes (key R): {1}", m_Config.RecordDefaultMinutes, report); })
+					.detach();
 			}
 
 			if (key == 'q')
@@ -1217,8 +1257,8 @@ void Server::StartNotifications()
 
 	std::string mode = m_Config.Email.BatchEvents ? "events within " + std::to_string(m_Config.Email.CollectSeconds) + " seconds in one email" : std::string("one email per event");
 	CAM_LOG_INFO("Emails are turned on: {0} reported to {1} (via {2}:{3}), {4}, at most one email per {5} seconds.",
-		what.empty() ? std::string("nothing (turn on faces or email_camera_offline)") : what, recipients, m_Config.Email.Server, m_Config.Email.Port,
-		mode, m_Config.Email.MinIntervalSeconds);
+				 what.empty() ? std::string("nothing (turn on faces or email_camera_offline)") : what, recipients, m_Config.Email.Server, m_Config.Email.Port,
+				 mode, m_Config.Email.MinIntervalSeconds);
 }
 
 void Server::StartFaceAnalysis()
@@ -1238,7 +1278,7 @@ void Server::StartFaceAnalysis()
 	m_FaceAnalyzer = std::move(analyzer);
 
 	CAM_LOG_INFO("Face analysis started: {0} per second per camera, {1}.", m_Config.Faces.FPS,
-		m_FaceAnalyzer->CanRecognize() ? std::to_string(m_FaceAnalyzer->GetKnownPeopleCount()) + " known people" : std::string("detection only"));
+				 m_FaceAnalyzer->CanRecognize() ? std::to_string(m_FaceAnalyzer->GetKnownPeopleCount()) + " known people" : std::string("detection only"));
 
 	m_FaceThread = std::thread(&Server::FaceLoop, std::ref(*this));
 }
@@ -1299,7 +1339,7 @@ static EncodedFrame DrawFacesIntoJpeg(const EncodedFrame &jpeg, const std::vecto
 		{
 			DrawFaces(image, faces, recognition);
 			auto marked = std::make_shared<std::vector<uchar>>();
-			if (cv::imencode(".jpg", image, *marked, { cv::IMWRITE_JPEG_QUALITY, quality }))
+			if (cv::imencode(".jpg", image, *marked, {cv::IMWRITE_JPEG_QUALITY, quality}))
 			{
 				return marked;
 			}
@@ -1351,7 +1391,7 @@ void Server::FaceLoop()
 				{
 					// The newest frame of the buffer is the one analyzed (both are set together).
 					int64 frame_ms = client->Frames.Size() > 0 ? client->Frames.At(client->Frames.Size() - 1).TimeMS : Recorder::NowMS();
-					jobs.push_back({ address, client->FrameTitle, client->LatestFrame, client->LatestFrameNumber, frame_ms });
+					jobs.push_back({address, client->FrameTitle, client->LatestFrame, client->LatestFrameNumber, frame_ms});
 				}
 			}
 		}
@@ -1407,7 +1447,7 @@ void Server::FaceLoop()
 						client->FacesUpdatedMS = Core::QueryMS();
 						if (config.DrawOnSavedClips)
 						{
-							client->FaceHistory.push_back({ job.TimeMS, faces });
+							client->FaceHistory.push_back({job.TimeMS, faces});
 							const int64 keep_ms = ((int64)m_Config.VideoBackupDuration + 1) * 60 * 1000;
 							while (!client->FaceHistory.empty() && client->FaceHistory.back().TimeMS - client->FaceHistory.front().TimeMS > keep_ms)
 							{
@@ -1530,7 +1570,7 @@ void Server::FaceLoop()
 					{
 						cv::Mat marked = frame.clone();
 						DrawFaces(marked, faces, recognition);
-						cv::imencode(".jpg", marked, snapshot_jpeg, { cv::IMWRITE_JPEG_QUALITY, 85 });
+						cv::imencode(".jpg", marked, snapshot_jpeg, {cv::IMWRITE_JPEG_QUALITY, 85});
 					}
 					catch (const cv::Exception &e)
 					{
@@ -1695,7 +1735,8 @@ Server::SaveReport Server::SaveClipsBetween(int64 fromMS, int64 toMS, const std:
 			transform = [&clip, recognition, valid_ms](const RecordedFrame &frame) -> RecordedFrame
 			{
 				const std::vector<FaceSnapshot> &history = clip.Faces;
-				auto next = std::lower_bound(history.begin(), history.end(), frame.TimeMS, [](const FaceSnapshot &snapshot, int64 time) { return snapshot.TimeMS < time; });
+				auto next = std::lower_bound(history.begin(), history.end(), frame.TimeMS, [](const FaceSnapshot &snapshot, int64 time)
+											 { return snapshot.TimeMS < time; });
 				const FaceSnapshot *nearest = nullptr;
 				if (next != history.end())
 				{
@@ -1762,14 +1803,14 @@ void Server::RecordEventClip(const std::string &camera, int64 eventMS, const std
 		return;
 	}
 
-	m_PendingEventClips[camera] = { eventMS, eventMS + after_ms };
+	m_PendingEventClips[camera] = {eventMS, eventMS + after_ms};
 	CAM_LOG_INFO("{0}: recording the video of the event ({1} seconds before it, {2} seconds after it)...", camera, m_Config.RecordEventBeforeSeconds, m_Config.RecordEventAfterSeconds);
 
 	EventClipThread entry;
 	entry.Done = std::make_shared<std::atomic<bool>>(false);
 	std::shared_ptr<std::atomic<bool>> done = entry.Done;
 	entry.Thread = std::thread([this, camera, label, before_ms, done]()
-	{
+							   {
 		// Wait until the end of the event is in the buffer (or until the server stops, then the video ends there).
 		int64 first_ms = 0, end_ms = 0;
 		for (;;)
@@ -1809,8 +1850,7 @@ void Server::RecordEventClip(const std::string &camera, int64 eventMS, const std
 		}
 
 		CAM_LOG_INFO("Saved the video of the event at {0}: {1}", camera, text);
-		*done = true;
-	});
+		*done = true; });
 
 	m_EventClipThreads.push_back(std::move(entry));
 }
@@ -1960,7 +2000,7 @@ void Server::RegisterCommands()
 	};
 
 	m_Commands->Register("status", "the state of the server: cameras, displays, recording settings, the devices", [this, camera_list](const Json &, const Context &, Json *result, std::string *)
-	{
+						 {
 		{
 			std::lock_guard<std::mutex> lock(m_ClientsMutex);
 			(*result)["cameras"] = camera_list();
@@ -1981,18 +2021,16 @@ void Server::RegisterCommands()
 		recording["schedule"] = m_Config.Recording.Schedule;
 		recording["default_minutes"] = m_Config.RecordDefaultMinutes;
 		(*result)["recording"] = recording;
-		return true;
-	});
+		return true; });
 
 	m_Commands->Register("cameras", "the connected cameras, with how much video is buffered of each", [this, camera_list](const Json &, const Context &, Json *result, std::string *)
-	{
+						 {
 		std::lock_guard<std::mutex> lock(m_ClientsMutex);
 		(*result)["cameras"] = camera_list();
-		return true;
-	});
+		return true; });
 
 	m_Commands->Register("displays", "the connected displays", [this](const Json &, const Context &, Json *result, std::string *)
-	{
+						 {
 		Json displays = Json::Array();
 		std::lock_guard<std::mutex> lock(m_ClientsMutex);
 		for (auto &display : m_Displays)
@@ -2006,179 +2044,179 @@ void Server::RegisterCommands()
 		}
 
 		(*result)["displays"] = displays;
-		return true;
-	});
+		return true; });
 
 	m_Commands->Register("save", "saves the last minutes of the buffer of one or all cameras as video files. args: camera (name, empty or missing = all cameras), minutes (default: record_default_minutes), label (part of the file name)",
-		[this](const Json &args, const Context &, Json *result, std::string *error)
-	{
-		std::string camera = args.Get("camera").AsString();
-		int64 minutes = args.Get("minutes").AsInt(0);
-		if (minutes < 0 || minutes > 24 * 60)
-		{
-			*error = "minutes must be a number between 1 and 1440";
-			return false;
-		}
+						 [this](const Json &args, const Context &, Json *result, std::string *error)
+						 {
+							 std::string camera = args.Get("camera").AsString();
+							 int64 minutes = args.Get("minutes").AsInt(0);
+							 if (minutes < 0 || minutes > 24 * 60)
+							 {
+								 *error = "minutes must be a number between 1 and 1440";
+								 return false;
+							 }
 
-		std::string label = args.Get("label").AsString();
-		if (label.empty())
-		{
-			label = "remote";
-		}
+							 std::string label = args.Get("label").AsString();
+							 if (label.empty())
+							 {
+								 label = "remote";
+							 }
 
-		// The recorder makes the label safe for a file name.
-		SaveReport report = SaveClips((uint32)minutes, camera, label);
-		if (!report.Error.empty())
-		{
-			*error = report.Error;
-			return false;
-		}
+							 // The recorder makes the label safe for a file name.
+							 SaveReport report = SaveClips((uint32)minutes, camera, label);
+							 if (!report.Error.empty())
+							 {
+								 *error = report.Error;
+								 return false;
+							 }
 
-		Json clips = Json::Array();
-		for (const SavedClip &clip : report.Clips)
-		{
-			Json item = Json::Object();
-			item["camera"] = clip.Camera;
-			item["ok"] = clip.Ok;
-			item["frames"] = clip.Frames;
-			if (clip.Ok)
-			{
-				std::error_code path_error;
-				item["file"] = std::filesystem::path(clip.Path).generic_string();
-				item["absolute_path"] = std::filesystem::absolute(clip.Path, path_error).generic_string();
-			}
-			else
-			{
-				item["error"] = clip.Error;
-			}
+							 Json clips = Json::Array();
+							 for (const SavedClip &clip : report.Clips)
+							 {
+								 Json item = Json::Object();
+								 item["camera"] = clip.Camera;
+								 item["ok"] = clip.Ok;
+								 item["frames"] = clip.Frames;
+								 if (clip.Ok)
+								 {
+									 std::error_code path_error;
+									 item["file"] = std::filesystem::path(clip.Path).generic_string();
+									 item["absolute_path"] = std::filesystem::absolute(clip.Path, path_error).generic_string();
+								 }
+								 else
+								 {
+									 item["error"] = clip.Error;
+								 }
 
-			clips.Push(item);
-		}
+								 clips.Push(item);
+							 }
 
-		(*result)["saved"] = report.SavedFiles();
-		(*result)["clips"] = clips;
-		if (!report.Note.empty())
-		{
-			(*result)["note"] = report.Note;
-		}
+							 (*result)["saved"] = report.SavedFiles();
+							 (*result)["clips"] = clips;
+							 if (!report.Note.empty())
+							 {
+								 (*result)["note"] = report.Note;
+							 }
 
-		CAM_LOG_INFO("Saved {0} video(s) on request of the remote control.", report.SavedFiles());
-		return report.SavedFiles() > 0;
-	});
+							 CAM_LOG_INFO("Saved {0} video(s) on request of the remote control.", report.SavedFiles());
+							 return report.SavedFiles() > 0;
+						 });
 
 	m_Commands->Register("snapshot", "the newest picture of a camera as a JPEG (Base64), for a live view, as the displays get it (faces and names drawn into it). args: camera (name), after (the frame number, which the caller has already; if there is no newer picture, the answer has \"unchanged\": true and no picture), faces (default true; false: the plain picture)",
-		[this](const Json &args, const Context &, Json *result, std::string *error)
-	{
-		std::string camera = args.Get("camera").AsString();
-		int64 after = args.Get("after").AsInt(0);
+						 [this](const Json &args, const Context &, Json *result, std::string *error)
+						 {
+							 std::string camera = args.Get("camera").AsString();
+							 int64 after = args.Get("after").AsInt(0);
 
-		// The same picture as on the displays: with the faces (and the names of the known people) drawn into it, as long as the analysis is up to date.
-		bool want_faces = args.Get("faces").AsBool(true) && m_FaceAnalyzer && m_Config.Faces.DrawOnDisplays;
-		const int64 faces_valid_ms = 2000;
+							 // The same picture as on the displays: with the faces (and the names of the known people) drawn into it, as long as the analysis is up to date.
+							 bool want_faces = args.Get("faces").AsBool(true) && m_FaceAnalyzer && m_Config.Faces.DrawOnDisplays;
+							 const int64 faces_valid_ms = 2000;
 
-		EncodedFrame frame;
-		uint32 frame_number = 0;
-		std::vector<FaceResult> faces;
-		{
-			std::lock_guard<std::mutex> lock(m_ClientsMutex);
-			for (auto &client : m_Clients)
-			{
-				if (client->FrameTitle == camera)
-				{
-					frame = client->LatestFrame;
-					frame_number = client->LatestFrameNumber;
-					if (want_faces && Core::QueryMS() - client->FacesUpdatedMS <= faces_valid_ms)
-					{
-						faces = client->Faces;
-					}
+							 EncodedFrame frame;
+							 uint32 frame_number = 0;
+							 std::vector<FaceResult> faces;
+							 {
+								 std::lock_guard<std::mutex> lock(m_ClientsMutex);
+								 for (auto &client : m_Clients)
+								 {
+									 if (client->FrameTitle == camera)
+									 {
+										 frame = client->LatestFrame;
+										 frame_number = client->LatestFrameNumber;
+										 if (want_faces && Core::QueryMS() - client->FacesUpdatedMS <= faces_valid_ms)
+										 {
+											 faces = client->Faces;
+										 }
 
-					break;
-				}
-			}
-		}
+										 break;
+									 }
+								 }
+							 }
 
-		if (frame_number == 0 || !frame || frame->empty())
-		{
-			*error = "there is no picture of the camera \"" + camera + "\" (it is not connected, or has not sent a picture yet)";
-			return false;
-		}
+							 if (frame_number == 0 || !frame || frame->empty())
+							 {
+								 *error = "there is no picture of the camera \"" + camera + "\" (it is not connected, or has not sent a picture yet)";
+								 return false;
+							 }
 
-		(*result)["camera"] = camera;
-		(*result)["frame"] = frame_number;
-		if ((int64)frame_number == after)
-		{
-			(*result)["unchanged"] = true;
-			return true;
-		}
+							 (*result)["camera"] = camera;
+							 (*result)["frame"] = frame_number;
+							 if ((int64)frame_number == after)
+							 {
+								 (*result)["unchanged"] = true;
+								 return true;
+							 }
 
-		if (!faces.empty())
-		{
-			frame = DrawFacesIntoJpeg(frame, faces, m_FaceAnalyzer->CanRecognize(), 80);
-		}
+							 if (!faces.empty())
+							 {
+								 frame = DrawFacesIntoJpeg(frame, faces, m_FaceAnalyzer->CanRecognize(), 80);
+							 }
 
-		// Encoded outside of the lock.
-		(*result)["jpeg"] = Core::websocket::Base64Encode((const Byte *)frame->data(), (uint32)frame->size());
-		(*result)["faces"] = (uint32)faces.size();
-		return true;
-	});
+							 // Encoded outside of the lock.
+							 (*result)["jpeg"] = Core::websocket::Base64Encode((const Byte *)frame->data(), (uint32)frame->size());
+							 (*result)["faces"] = (uint32)faces.size();
+							 return true;
+						 });
 
 	m_Commands->Register("recordings", "the newest video files in the recordings folder. args: limit (default 50, at most 500)",
-		[this](const Json &args, const Context &, Json *result, std::string *error)
-	{
-		int64 limit = std::clamp<int64>(args.Get("limit").AsInt(50), 1, 500);
+						 [this](const Json &args, const Context &, Json *result, std::string *error)
+						 {
+							 int64 limit = std::clamp<int64>(args.Get("limit").AsInt(50), 1, 500);
 
-		struct Entry
-		{
-			std::string Relative;
-			uint64 Bytes;
-			int64 Modified;
-		};
+							 struct Entry
+							 {
+								 std::string Relative;
+								 uint64 Bytes;
+								 int64 Modified;
+							 };
 
-		std::vector<Entry> entries;
-		std::error_code fs_error;
-		std::filesystem::path root(m_Config.Recording.Path);
-		if (std::filesystem::is_directory(root, fs_error))
-		{
-			for (std::filesystem::recursive_directory_iterator it(root, fs_error), end; !fs_error && it != end; it.increment(fs_error))
-			{
-				std::error_code entry_error;
-				if (!it->is_regular_file(entry_error) || it->path().extension() != ".avi")
-				{
-					continue;
-				}
+							 std::vector<Entry> entries;
+							 std::error_code fs_error;
+							 std::filesystem::path root(m_Config.Recording.Path);
+							 if (std::filesystem::is_directory(root, fs_error))
+							 {
+								 for (std::filesystem::recursive_directory_iterator it(root, fs_error), end; !fs_error && it != end; it.increment(fs_error))
+								 {
+									 std::error_code entry_error;
+									 if (!it->is_regular_file(entry_error) || it->path().extension() != ".avi")
+									 {
+										 continue;
+									 }
 
-				Entry entry;
-				entry.Relative = std::filesystem::relative(it->path(), root, entry_error).generic_string();
-				entry.Bytes = (uint64)it->file_size(entry_error);
-				// The clock of the file system has its own start (1601 on Windows), converted to seconds since 1970.
-				auto file_time = it->last_write_time(entry_error);
-				auto system_time = std::chrono::time_point_cast<std::chrono::system_clock::duration>(file_time - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
-				entry.Modified = (int64)std::chrono::duration_cast<std::chrono::seconds>(system_time.time_since_epoch()).count();
-				entries.push_back(entry);
-			}
-		}
+									 Entry entry;
+									 entry.Relative = std::filesystem::relative(it->path(), root, entry_error).generic_string();
+									 entry.Bytes = (uint64)it->file_size(entry_error);
+									 // The clock of the file system has its own start (1601 on Windows), converted to seconds since 1970.
+									 auto file_time = it->last_write_time(entry_error);
+									 auto system_time = std::chrono::time_point_cast<std::chrono::system_clock::duration>(file_time - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+									 entry.Modified = (int64)std::chrono::duration_cast<std::chrono::seconds>(system_time.time_since_epoch()).count();
+									 entries.push_back(entry);
+								 }
+							 }
 
-		std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return a.Modified > b.Modified; });
+							 std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b)
+									   { return a.Modified > b.Modified; });
 
-		Json files = Json::Array();
-		for (size_t i = 0; i < entries.size() && (int64)i < limit; ++i)
-		{
-			Json item = Json::Object();
-			item["file"] = entries[i].Relative;
-			item["bytes"] = entries[i].Bytes;
-			item["modified"] = entries[i].Modified;		// seconds since 1970
-			files.Push(item);
-		}
+							 Json files = Json::Array();
+							 for (size_t i = 0; i < entries.size() && (int64)i < limit; ++i)
+							 {
+								 Json item = Json::Object();
+								 item["file"] = entries[i].Relative;
+								 item["bytes"] = entries[i].Bytes;
+								 item["modified"] = entries[i].Modified; // seconds since 1970
+								 files.Push(item);
+							 }
 
-		(*result)["folder"] = m_Config.Recording.Path;
-		(*result)["total"] = (uint32)entries.size();
-		(*result)["files"] = files;
-		(void)error;
-		return true;
-	});
+							 (*result)["folder"] = m_Config.Recording.Path;
+							 (*result)["total"] = (uint32)entries.size();
+							 (*result)["files"] = files;
+							 (void)error;
+							 return true;
+						 });
 
 	m_Commands->Register("devices", "the cameras and displays, which have a key (never the keys themselves)", [this](const Json &, const Context &, Json *result, std::string *error)
-	{
+						 {
 		if (!m_Devices)
 		{
 			*error = "device keys are turned off (auth = false)";
@@ -2196,76 +2234,74 @@ void Server::RegisterCommands()
 		}
 
 		(*result)["devices"] = devices;
-		return true;
-	});
+		return true; });
 
 	m_Commands->Register("device_add", "makes a key for a new camera or display. args: role (camera or display), name. The key is only handed out to programs on the computer of the server",
-		[this](const Json &args, const Context &context, Json *result, std::string *error)
-	{
-		if (!m_Devices)
-		{
-			*error = "device keys are turned off (auth = false)";
-			return false;
-		}
+						 [this](const Json &args, const Context &context, Json *result, std::string *error)
+						 {
+							 if (!m_Devices)
+							 {
+								 *error = "device keys are turned off (auth = false)";
+								 return false;
+							 }
 
-		if (!context.IsLoopback)
-		{
-			// The connection is not encrypted, a key must not be sent over the network.
-			*error = "a key is only handed out to a program on the computer of the server (use CamServer --add_device there)";
-			return false;
-		}
+							 if (!context.IsLoopback)
+							 {
+								 // The connection is not encrypted, a key must not be sent over the network.
+								 *error = "a key is only handed out to a program on the computer of the server (use CamServer --add_device there)";
+								 return false;
+							 }
 
-		Core::DeviceRole role = Core::DeviceRoleFromName(args.Get("role").AsString());
-		Core::Device device;
-		if (role == Core::DeviceRole::None || !m_Devices->Add(role, args.Get("name").AsString(), &device, error))
-		{
-			if (role == Core::DeviceRole::None)
-			{
-				*error = "role must be camera or display";
-			}
+							 Core::DeviceRole role = Core::DeviceRoleFromName(args.Get("role").AsString());
+							 Core::Device device;
+							 if (role == Core::DeviceRole::None || !m_Devices->Add(role, args.Get("name").AsString(), &device, error))
+							 {
+								 if (role == Core::DeviceRole::None)
+								 {
+									 *error = "role must be camera or display";
+								 }
 
-			return false;
-		}
+								 return false;
+							 }
 
-		(*result)["name"] = device.Name;
-		(*result)["role"] = Core::DeviceRoleName(device.Role);
-		(*result)["key"] = Core::BytesToHex(device.Key, Core::crypto::KEY_BYTES);
-		(*result)["key_id"] = Core::KeyIdToString(device.KeyId);
-		CAM_LOG_INFO("The {0} '{1}' was added on request of the remote control.", Core::DeviceRoleName(device.Role), device.Name);
-		return true;
-	});
+							 (*result)["name"] = device.Name;
+							 (*result)["role"] = Core::DeviceRoleName(device.Role);
+							 (*result)["key"] = Core::BytesToHex(device.Key, Core::crypto::KEY_BYTES);
+							 (*result)["key_id"] = Core::KeyIdToString(device.KeyId);
+							 CAM_LOG_INFO("The {0} '{1}' was added on request of the remote control.", Core::DeviceRoleName(device.Role), device.Name);
+							 return true;
+						 });
 
 	m_Commands->Register("device_remove", "takes the key of a device away, it is disconnected. args: name",
-		[this](const Json &args, const Context &, Json *result, std::string *error)
-	{
-		if (!m_Devices)
-		{
-			*error = "device keys are turned off (auth = false)";
-			return false;
-		}
+						 [this](const Json &args, const Context &, Json *result, std::string *error)
+						 {
+							 if (!m_Devices)
+							 {
+								 *error = "device keys are turned off (auth = false)";
+								 return false;
+							 }
 
-		std::string name = args.Get("name").AsString();
-		if (!m_Devices->Remove(name, error))
-		{
-			return false;
-		}
+							 std::string name = args.Get("name").AsString();
+							 if (!m_Devices->Remove(name, error))
+							 {
+								 return false;
+							 }
 
-		// The connection of the device ends at once (the secure socket checks the list).
-		if (m_Secure)
-		{
-			m_Secure->UpdateDevices();
-		}
+							 // The connection of the device ends at once (the secure socket checks the list).
+							 if (m_Secure)
+							 {
+								 m_Secure->UpdateDevices();
+							 }
 
-		(*result)["removed"] = name;
-		CAM_LOG_INFO("The device '{0}' was removed on request of the remote control.", name);
-		return true;
-	});
+							 (*result)["removed"] = name;
+							 CAM_LOG_INFO("The device '{0}' was removed on request of the remote control.", name);
+							 return true;
+						 });
 
 	m_Commands->Register("stop", "stops the server (the videos, which are being recorded, are finished first)", [this](const Json &, const Context &, Json *result, std::string *)
-	{
+						 {
 		CAM_LOG_INFO("Stop requested through the remote control.");
 		m_StopRequested = true;
 		(*result)["stopping"] = true;
-		return true;
-	});
+		return true; });
 }

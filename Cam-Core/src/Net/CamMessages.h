@@ -23,6 +23,7 @@ enum MessageType : uint16
 	DISPLAY_CONNECTION_START,
 	SERVER_DISPLAY_START,
 	SERVER_FRAME_CHUNK,
+	SERVER_HEARTBEAT_ACK,
 
 	// The secure connection (see Net/SecureSocket.h). With device keys, all messages above travel inside SECURE_DATA, encrypted and authenticated.
 	AUTH_HELLO,			// device -> server: "I am the device with this key id", and a random number
@@ -94,6 +95,11 @@ struct ServerWakeupMessage
 {
 	header_t Header;
 	char CameraName[MAX_FRAME_NAME_LENGTH];		// the camera, in which the movement was seen
+};
+
+struct ServerHeartbeatAckMessage
+{
+    header_t Header;
 };
 
 struct ServerClientUnknownMessage

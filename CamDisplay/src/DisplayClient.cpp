@@ -303,6 +303,11 @@ void DisplayClient::NetworkLoop()
 
 			switch (header->Type)
 			{
+				case SERVER_HEARTBEAT_ACK:
+				{
+					break;
+				}
+
 				case SERVER_DISPLAY_START:
 				{
 					if (len == sizeof(ServerDisplayStartResponse) && ((ServerDisplayStartResponse *)BUF)->Accepted && !m_Connected)
