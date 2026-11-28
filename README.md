@@ -149,14 +149,22 @@ If you wish to start the client with a preview window, use this config:
 ```ini
 [Unit]
 Description=CamVision Camera Client
-After=graphical.target netowrk-online.target
+After=graphical.target network-online.target
 Wants=network-online.target
 
 [Service]
 User=pi
 WorkingDirectory=/home/pi/CamVision
+
+# X11 window backend
 Environment=DISPLAY=:0
 Environment=XAUTHORITY=/home/pi/.Xauthority
+
+# wayland window backend
+Environment="XDG_RUNTIME_DIR=/run/user/1000"
+Environment="WAYLAND_DISPLAY=wayland-0"
+Environment="QT_QPA_PLATFORM=wayland"
+
 ExecStart=/home/pi/CamVision/bin/Release/CamClient
 Restart=always
 RestartSec=5
