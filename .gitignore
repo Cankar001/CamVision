@@ -17,3 +17,23 @@ Makefile
 **.csproj
 **.csproj.user
 
+# Runtime logs and local settings
+logs/
+client.cfg
+server.cfg
+update_client.cfg
+update_server.cfg
+private_key.key
+public_key.key
+signature.sig
+new_update/
+
+# Face models and personal data of the face recognition
+CamServer/models/*.onnx
+CamServer/known_faces/*
+!CamServer/known_faces/README.md
+CamServer/faces/
+display.cfg
+CamServer/recordings/
+CamServer/devices.cfg
+CamServer/websocket_token.txt

@@ -5,9 +5,6 @@ project "UpdateServer"
 	staticruntime "off"
 	entrypoint "mainCRTStartup"
 
-    targetdir ("bin/" .. outputdir .. "/%{prj.name}")
-    debugdir ("bin/" .. outputdir .. "/%{prj.name}")
-    objdir ("bin-obj/" .. outputdir .. "/%{prj.name}")
 
 	dependson
 	{
@@ -25,17 +22,14 @@ project "UpdateServer"
     {
 		"src",
 		"%{IncludeDir.cam_core}",
-		"%{IncludeDir.miniz}"
+		"%{IncludeDir.spdlog}",
     }
-	
-	postbuildcommands
-	{
-	}
 	
 	links
 	{
 		"Cam-Core",
-		"Miniz"
+		"Miniz",
+		"spdlog",
 	}
 
     filter "system:windows"
@@ -43,19 +37,23 @@ project "UpdateServer"
 
     filter "system:linux"
         systemversion "latest"
+		defines "CAM_PLATFORM_LINUX"
 
         links
         {
             "pthread",
 			"anl",
+			"ssl",
+			"crypto",
+			"atomic",
         }
 
     filter "configurations:Debug"
-        defines "CAM_DEBUG"
+        defines { "CAM_DEBUG", "NDEBUG" }
         symbols "On"
 
     filter "configurations:Release"
-        defines "CAM_RELEASE"
+        defines { "CAM_RELEASE", "NDEBUG" }
         optimize "On"
 		
 		

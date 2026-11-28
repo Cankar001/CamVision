@@ -1,0 +1,72 @@
+# Copy this file to client.cfg (in the working directory of the client). Every setting can also be given as --key=value on the command line,
+# which overrides this file. Use --config=path to load a different file. Settings that are not set use the defaults shown here.
+
+# Address and port of the server.
+server_ip = 127.0.0.1
+server_port = 45645
+
+# The key of this camera. Make it on the computer of the server with
+#   CamServer --add_device=camera --name="Front door"
+# which prints the lines to put here. With the key, the connection to the server is authenticated and encrypted. The server does not talk to a camera
+# without a key (unless auth = false in server.cfg). The key is a secret: whoever has it can pretend to be this camera.
+key =
+
+# Name of this camera, shown as title of the preview window on the server. With device keys, the server uses the name, which the camera got with
+# --add_device, and ignores this setting.
+name = Client #1
+
+# Index of the camera. On Windows this is the position in the DirectShow device list, e.g. run
+#   ffmpeg -list_devices true -f dshow -i dummy
+# to see the order. On Linux this is the /dev/videoN number.
+camera_index = 0
+
+# Requested frame size. 0 uses the default size of the camera.
+camera_width = 1280
+camera_height = 720
+
+# Headless mode: no windows are opened, the frames are only sent to the server. Needed on devices without a display (e.g. a Raspberry Pi
+# running as a service). Stop with Ctrl+C, the client then disconnects from the server cleanly.
+headless = false
+
+# Rotates the image by 180 degrees.
+flip_image = false
+
+# Shows the video fullscreen without a border, like the display application. Esc (or Q) closes it and ends the client.
+# Has no effect with headless = true.
+fullscreen = false
+
+# What happens to the screen of this camera (only with a preview window, not with headless = true). "on": nothing, the system decides when it goes to sleep.
+# "auto": the screen is switched on when the server sees movement in any camera, and off after screen_timeout seconds without movement. The movement is
+# detected by the server, this camera analyzes nothing. Own commands (for example on Wayland): screen_on_command, screen_off_command.
+screen_mode = on
+screen_timeout = 60
+
+# Frames per second announced to the server (sizes its backup buffer).
+fps = 30
+
+# JPEG quality of the frames sent to the server (1 - 100). Lower is less bandwidth, but a worse picture.
+jpeg_quality = 80
+
+# Bandwidth tuning (e.g. for the Raspberry Pi). Both are off by default, so everything is sent in full quality.
+# They only affect what is sent to the server, the local preview keeps the full size and frame rate.
+
+# Scales the frames down to this width (keeps the aspect ratio, never scales up) before sending. 0 = camera size.
+# Example: 640 sends 640x360 for a 1280x720 camera.
+send_width = 0
+
+# Maximum frames per second sent to the server. 0 = send every frame.
+max_fps = 0
+
+# ---- Frame analysis (movement and face detection in the camera client) -------------------------------------------------------------------------
+# NOT ACTIVE in this build: the code is switched off with "#if 0" (search for "FRAME ANALYSIS" in CamClient/src), the settings below do nothing yet.
+# When it is switched on, the camera client analyzes every frame, and sends all frames only while something happens (and for hold_seconds after it).
+# Otherwise only idle_fps frames per second are sent, so the displays show a slow live picture. This saves a lot of bandwidth on a Raspberry Pi.
+# analysis = false
+# analysis_motion = true
+# analysis_motion_min_area = 1.0          # how much of the picture (in percent) has to change to count as movement
+# analysis_motion_pixel_threshold = 25    # how much a pixel (0 - 255) has to change
+# analysis_faces = false                  # faces count as activity too (needs the YuNet model file of the server and OpenCV 4.5.4 or newer)
+# analysis_face_model = models/face_detection_yunet_2023mar.onnx
+# analysis_face_every = 10                # the faces are searched in every N-th frame only
+# analysis_hold_seconds = 10              # how long all frames are sent after the last movement
+# analysis_idle_fps = 1                   # frames per second, while nothing happens

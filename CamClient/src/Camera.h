@@ -4,11 +4,32 @@
 
 #include <opencv2/opencv.hpp>
 
+struct CameraConfig
+{
+	/// <summary>
+	/// The index of the camera as enumerated by the operating system (backend specific order, e.g. DirectShow device list on Windows).
+	/// </summary>
+	int32 Index = 0;
+
+	/// <summary>
+	/// The requested frame size. If one of them is 0, the default size of the camera is used.
+	/// </summary>
+	uint32 Width = 1280;
+	uint32 Height = 720;
+
+	bool FlipImage = false;
+
+	/// <summary>
+	/// Shows the video in a fullscreen window without a border, like the display application does. Esc closes it (and ends the client).
+	/// </summary>
+	bool Fullscreen = false;
+};
+
 class Camera
 {
 public:
 
-	Camera(bool flipImage, uint32 width = 0, uint32 height = 0);
+	Camera(const CameraConfig &config);
 	~Camera();
 
 	/// <summary>
@@ -87,6 +108,28 @@ public:
 private:
 
 	/// <summary>
+	/// Creates the preview window (once), fullscreen if configured, otherwise resizable.
+	/// </summary>
+	void EnsureWindow();
+
+	cv::Mat FitFrameToDisplay(const cv::Mat& frame, int displayWidth, int displayHeight);
+
+	/// <summary>
+	/// Handles the keys of the preview window: Esc and q close it, z and x zoom.
+	/// </summary>
+	void HandleKey(int key);
+
+	/// <summary>
+	/// Opens the camera stream and applies resolution and format.
+	/// </summary>
+	void OpenStream();
+
+	/// <summary>
+	/// Tries to open the camera with one specific backend and verifies, that frames can be read.
+	/// </summary>
+	bool TryOpenStream(int32 backend, bool useMjpg);
+
+	/// <summary>
 	/// Zooms in- or out in the current frame, calculates the view area based on the center parameter. 
 	/// Copies the Mat object into a new one, without modifying the parameter.
 	/// </summary>
@@ -107,14 +150,17 @@ private:
 
 private:
 
+	int32 m_Index = 0;
 	uint32 m_Width = 0;
 	uint32 m_Height = 0;
 	uint32 m_FrameCount = 0;
 	int32 m_Format = 0;
 	bool m_FlipImage = false;
+	bool m_Fullscreen = false;
 	float m_Scale = 1.0f;
 
 	bool m_CameraRunning = true;
+	bool m_WindowCreated = false;
 
 	bool m_TouchedZoom = false;
 	float m_CenterX = 0, m_CenterY = 0;

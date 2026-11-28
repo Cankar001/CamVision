@@ -1,0 +1,33 @@
+# systemd unit of the CamVision web backend.
+#   sudo cp deploy/camvision-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now camvision-web
+# Adjust User and the paths below to match your deployment, then make sure
+# ReadWritePaths points at the SAME WorkingDirectory/data, or the service
+# will fail with "Failed to set up mount namespacing" (status 226/NAMESPACE).
+# If WorkingDirectory lives under a user's home directory (e.g. /home/<user>/...
+# instead of /opt/...), ProtectHome must be false - otherwise systemd hides
+# /home entirely and the service fails at CHDIR with "Permission denied".
+# The settings are read from the .env file in WorkingDirectory.
+
+[Unit]
+Description=CamVision web backend (API, login, live stream bridge to CamServer)
+After=network.target
+
+[Service]
+Type=simple
+User=camvision
+WorkingDirectory=/opt/camvision/CamWebBackend
+ExecStart=/usr/bin/node --env-file=/opt/camvision/CamWebBackend/.env dist/index.js
+Restart=on-failure
+RestartSec=3
+
+# The backend only needs to read its own folder and write its data folder (and read the token file / recordings, if set in .env).
+NoNewPrivileges=true
+ProtectSystem=strict
+# Set to false if WorkingDirectory is under a home directory (/home/<user>/...).
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/camvision/CamWebBackend/data
+
+[Install]
+WantedBy=multi-user.target
